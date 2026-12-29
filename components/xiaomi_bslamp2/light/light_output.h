@@ -6,6 +6,7 @@
 #include "light_transformer.h"
 #include "esphome/core/component.h"
 #include "esphome/components/ledc/ledc_output.h"
+#include "color_model.h"
 
 namespace esphome {
 namespace xiaomi {
@@ -22,6 +23,25 @@ namespace bslamp2 {
 class XiaomiBslamp2LightOutput : public Component, public light::LightOutput {
  public:
   void set_parent(LightHAL *light) { light_ = light; }
+
+  /**
+   * Select the hardware variant: 0 = default, 1 = hongli. This matches
+   * the "sub_model" setting of the original firmware.
+   */
+  void set_hardware_variant(int variant) {
+    hardware_variant_ = variant == 1 ? HardwareVariant::HONGLI : HardwareVariant::DEFAULT;
+    color_model_ = color_model_for(hardware_variant_);
+    color_handler_chain.set_color_model(color_model_);
+    apply_current_state();
+  }
+
+  HardwareVariant get_hardware_variant() const { return hardware_variant_; }
+  const char *get_hardware_variant_str() const { return hardware_variant_to_str(hardware_variant_); }
+
+  void dump_config() override {
+    ESP_LOGCONFIG(TAG, "XiaomiBslamp2LightOutput:");
+    ESP_LOGCONFIG(TAG, "  Color model: %s", hardware_variant_to_str(hardware_variant_));
+  }
 
   void set_night_light_color_temperature_calibration(float red, float green, float blue) {
     night_light_calibration_ = {red, green, blue};
@@ -46,7 +66,8 @@ class XiaomiBslamp2LightOutput : public Component, public light::LightOutput {
       light_,
       &light_mode_callback_,
       &state_callback_,
-      night_light_calibration_);
+      night_light_calibration_,
+      color_model_);
   }
 
   void add_on_light_mode_callback(std::function<void(std::string)> &&callback) {
@@ -89,6 +110,8 @@ class XiaomiBslamp2LightOutput : public Component, public light::LightOutput {
   }
 
  protected:
+  HardwareVariant hardware_variant_{HardwareVariant::DEFAULT};
+  const ColorModel *color_model_{&COLOR_MODEL_DEFAULT};
   LightHAL *light_;
   light::LightState *state_{nullptr};
   ColorHandlerChain color_handler_chain;
