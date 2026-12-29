@@ -91,6 +91,10 @@ light:
   [below](#light-presets) for detailed information.
 * **on_brightness** (*Optional*, Action): An automation to perform when the brightness of the light
   is modified.
+* **hardware_variant** (*Optional*, `0` / `default` or `1` / `hongli`): The hardware variant of
+  the lamp, which selects the color calibration model. Defaults to `0` (`default`). See
+  [Hardware variant](#hardware-variant). With the standard packages, set the `hardware_variant`
+  substitution instead.
 * All other options from
   [the base Light implementation](https://esphome.io/components/light/index.html#config-light),
   except for options that handle color correction options like `gamma_correct` and `color_correct`.
@@ -113,6 +117,52 @@ mode. This makes things a lot easier to control.
 It is possible to control the night light mode separately. An example of this can be found in the
 [example.yaml](../example.yaml), in which holding the power button is bound to activating the night
 light.
+
+### Hardware variant
+
+Bedside Lamp 2 units were produced with (at least) two different LED sets. The original firmware
+knows about both, and has separate color calibration data for each. It does not detect the LEDs
+from the hardware: the variant is a setting called `sub_model` that is stored in the lamp's flash
+(written at the factory / by the Yeelight cloud). The original firmware's log calls variant `1`
+"light mixer for hongli" ("Hongli" is most likely the LED supplier).
+
+| `hardware_variant` | Meaning |
+|---|---|
+| `0` or `default` | Original firmware colors for `sub_model` 0 (the default) |
+| `1` or `hongli` | Original firmware colors for `sub_model` 1 |
+
+Both variants re-implement the original firmware's color mixing code: converting RGB to CIE xy and
+solving for the LED mix with a per-variant matrix, using a per-variant color temperature table, and
+compensating for the LED turn-on threshold.
+
+#### With the standard packages
+
+Set `hardware_variant` as a substitution in your device YAML:
+
+```yaml
+substitutions:
+  hardware_variant: "1"  # or "hongli"
+```
+
+#### Without packages (direct `light` configuration)
+
+Set `hardware_variant` directly on the `xiaomi_bslamp2` light component:
+
+```yaml
+light:
+  - platform: xiaomi_bslamp2
+    id: my_light
+    name: Bedside Lamp
+    hardware_variant: hongli  # 0 / default (default), or 1 / hongli
+```
+
+#### Finding your variant
+
+* If you made a backup of the original firmware before flashing, run
+  `python3 tools/read_sub_model.py original-firmware.bin`.
+* Otherwise, set a warm white (e.g. 2000 K at full brightness) and compare `0` and `1`. With the
+  wrong variant, warm white looks greenish / too cool, and yellow looks yellow-green (or the other
+  way around: too red).
 
 ### Night light calibration
 

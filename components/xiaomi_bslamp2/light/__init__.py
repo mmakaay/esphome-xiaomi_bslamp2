@@ -31,6 +31,23 @@ CONF_PRESETS = "presets"
 CONF_NEXT = "next"
 CONF_GROUP = "group"
 CONF_NIGHT_CALIBRATION = "night_calibration"
+CONF_HARDWARE_VARIANT = "hardware_variant"
+
+# Hardware variant, as known by the original firmware ("sub_model" setting).
+# Accepts the number or the name.
+HARDWARE_VARIANTS = {
+    "0": 0,
+    "default": 0,
+    "1": 1,
+    "hongli": 1,
+}
+
+
+def validate_hardware_variant(value):
+    key = str(value).strip().lower()
+    if key not in HARDWARE_VARIANTS:
+        raise cv.Invalid("hardware_variant must be 0 (default) or 1 (hongli)")
+    return HARDWARE_VARIANTS[key]
 
 MIRED_MIN = 153
 MIRED_MAX = 588
@@ -39,7 +56,7 @@ DEFAULT_NIGHT_LIGHT_GREEN = 0.968
 DEFAULT_NIGHT_LIGHT_BLUE = 0.972
 
 XiaomiBslamp2LightState = bslamp2_ns.class_("XiaomiBslamp2LightState", light.LightState)
-XiaomiBslamp2LightOutput = bslamp2_ns.class_("XiaomiBslamp2LightOutput", light.LightOutput)
+XiaomiBslamp2LightOutput = bslamp2_ns.class_("XiaomiBslamp2LightOutput", cg.Component, light.LightOutput)
 PresetsContainer = bslamp2_ns.class_("PresetsContainer", cg.Component)
 Preset = bslamp2_ns.class_("Preset", cg.Component)
 BrightnessTrigger = bslamp2_ns.class_("BrightnessTrigger", automation.Trigger.template())
@@ -105,6 +122,7 @@ CONFIG_SCHEMA = light.light_schema(
                 cv.Optional(CONF_BLUE, default=DEFAULT_NIGHT_LIGHT_BLUE): cv.float_range(min=0.0, max=1.0),
             }
         ),
+        cv.Optional(CONF_HARDWARE_VARIANT, default=0): validate_hardware_variant,
         cv.Optional(CONF_ON_BRIGHTNESS): automation.validate_automation(
             {
                 cv.GenerateID(CONF_TRIGGER_ID): cv.declare_id(BrightnessTrigger),
@@ -257,9 +275,11 @@ def preset_activate_to_code(config, action_id, template_arg, args):
 
 async def light_output_to_code(config):
     light_output_var = cg.new_Pvariable(config[CONF_OUTPUT_ID])
+    await cg.register_component(light_output_var, config)
     await light.register_light(light_output_var, config)
     light_hal_var = await cg.get_variable(config[CONF_LIGHT_HAL_ID])
     cg.add(light_output_var.set_parent(light_hal_var))
+    cg.add(light_output_var.set_hardware_variant(config[CONF_HARDWARE_VARIANT]))
     night_calibration = config[CONF_NIGHT_CALIBRATION]
     cg.add(
         light_output_var.set_night_light_color_temperature_calibration(
